@@ -27,6 +27,11 @@ const createdTables = [...sql.matchAll(/create table public\.(\w+)/g)].map((m) =
 // visible allowlist so a future exception has to be a deliberate decision).
 const RLS_EXEMPT: string[] = []
 
+// Tables that have RLS enabled but deliberately no policies, so clients can
+// neither read nor write them; only a SECURITY DEFINER function touches them.
+// keepalive: one timestamp row written by keepalive_ping() (0015_keepalive.sql).
+const POLICY_EXEMPT: string[] = ['keepalive']
+
 describe('Row Level Security coverage', () => {
   it('found the expected set of application tables', () => {
     // Sanity check that the parser above is actually matching the migrations,
@@ -38,7 +43,7 @@ describe('Row Level Security coverage', () => {
     expect(sql).toMatch(new RegExp(`alter table public\\.${table} enable row level security`))
   })
 
-  it.each(createdTables.filter((t) => !RLS_EXEMPT.includes(t)))('%s has at least one RLS policy', (table) => {
+  it.each(createdTables.filter((t) => !RLS_EXEMPT.includes(t) && !POLICY_EXEMPT.includes(t)))('%s has at least one RLS policy', (table) => {
     const policyPattern = new RegExp(`create policy "[^"]+" on public\\.${table}\\b`)
     expect(sql).toMatch(policyPattern)
   })

@@ -1,19 +1,21 @@
 name: Keep Supabase awake
 
-# Supabase pauses free-tier projects after about a week without any
-# database activity, which takes login and every page of the app down
-# until someone restores it by hand in the Supabase dashboard. A tiny
-# read twice a week counts as activity and keeps the project running.
+# Supabase pauses free-tier projects after about a week without activity,
+# which takes login and every page of the app down until someone restores
+# the project by hand in the Supabase dashboard.
 #
-# The request uses only the public anon/publishable key (the same one
-# baked into the deployed app) and reads one id from the built-in
-# default categories, so it touches no family data. If the project is
-# already paused, the request fails and GitHub emails a failed-run
-# notice, which doubles as an early warning.
+# A read-only ping twice a week (the first version of this workflow) did not
+# prevent a pause, so this now runs daily and calls keepalive_ping()
+# (supabase/migrations/0015_keepalive.sql), which writes one timestamp in a
+# table that holds no family data. It uses only the public anon/publishable
+# key, the same one baked into the deployed app.
+#
+# If the project is already paused the request fails and GitHub emails a
+# failed-run notice: that means "restore the project in Supabase", not a bug.
 
 on:
   schedule:
-    - cron: '23 7 * * 1,4' # Mondays and Thursdays, 07:23 UTC
+    - cron: '23 7 * * *' # daily, 07:23 UTC
   workflow_dispatch: {}
 
 permissions:
@@ -37,7 +39,11 @@ jobs:
             exit 1
           fi
           curl --fail --silent --show-error --max-time 30 \
+            -X POST \
             -H "apikey: $SUPABASE_KEY" \
             -H "Authorization: Bearer $SUPABASE_KEY" \
-            "$SUPABASE_URL/rest/v1/expense_categories?select=id&limit=1" > /dev/null
+            -H "Content-Type: application/json" \
+            -d '{}' \
+            "$SUPABASE_URL/rest/v1/rpc/keepalive_ping"
+          echo
           echo "Supabase responded, project is awake."
